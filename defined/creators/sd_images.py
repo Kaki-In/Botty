@@ -20,6 +20,7 @@ class _stable_diffusion_image_generation_configuration_file_object(_T.TypedDict)
     include_loras: dict[str, float]
     cfg_scale: float
     face: _stable_diffusion_image_generation_face_configuration_file_object
+    clip_skip: _T.NotRequired[int]
 
 class StableDiffusionImageGeneratorConfiguration():
     def __init__(self, directory: _saves.ResourcesDirectory) -> None:
@@ -76,6 +77,7 @@ class StableDiffusionImageGenerator(_interactions.Creator[_interactions.ImageSet
                     "width": description.width,
                     "height": description.height,
                     "cfg_scale": self.__base_configuration['cfg_scale'],
+                    "clip_skip": self.__base_configuration.get('clip_skip', 1),
                     "alwayson_scripts": {
                         "controlnet": {
                             "args": [
@@ -101,6 +103,7 @@ class StableDiffusionImageGenerator(_interactions.Creator[_interactions.ImageSet
                 },
                 timeout=None
             )
+            
         except _httpx.RemoteProtocolError:
             raise _interactions.InteractionInterruptionError()
 
