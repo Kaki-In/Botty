@@ -4,6 +4,7 @@ import ai.chatbot_data as _ai_chatbot_data
 
 import interactions as _interactions
 import typing as _T
+import xml.etree.cElementTree as _xml_etree_cElementTree
 
 from .memory_tool import ChatbotMemoryTool
 from .memories_preparator import ChatbotMemoriesPreparator
@@ -28,23 +29,41 @@ class ChatbotMemoriesDiscussionModifier(_ai_chatbots.ChatbotDiscussionModifier):
         self.__provides_tools = enabled
         
     def modify_chat_completion(self, specs: _ai_chatbot_data.ChatbotSpecs, discussion: _ai_discussion.ChatbotDiscussion, description: _interactions.ChatCompletionDescription) -> _interactions.ChatCompletionDescription:
+        memories_xml = _xml_etree_cElementTree.Element("memories")
+            
         for preparator in self.__preparators:
             all_rememberings = preparator.get_rememberings_for(discussion.creators_state, discussion, specs)
-        
+            
             for memory_name, (memory, rememberings) in all_rememberings.items():
+                memory_element = _xml_etree_cElementTree.Element("memory", {
+                    'name': memory_name
+                })
+                
+                for remembering in rememberings:
+                    ctx_data: dict[str, str] = {
+                        name: str(item)
+                        for (name, item) in remembering.context.items()
+                    }
+                    ctx_data['date'] = remembering.date.strftime("%d/%m/%Y, %H:%M:%S")
+                    
+                    remembering_element = _xml_etree_cElementTree.Element("remembering", ctx_data)
+                    remembering_element.text = remembering.data
+                    
+                    memory_element.append(remembering_element)
+                
+                if len(memory_element.items()) > 0:
+                    memories_xml.append(memory_element)
+
                 tool = ChatbotMemoryTool(memory_name, memory)
                 
                 if self.__provides_tools:
                     description = description.adding_tools(tool)
                 
-                if rememberings:
-                    description = description.adding_message_just_after_system_prompt(
-                        _interactions.ChatCompletionMessage(
-                            'system',
-                            f"There are some rememberings you have from memory {memory_name!r} : \n\n" + '\n\n --- \n\n'.join(str(remembering) for remembering in rememberings)
-                        )
-                    )
-        
+        if len(memories_xml.items()) > 0:
+            description = description.adding_message_just_after_system_prompt(
+                _interactions.ChatCompletionMessage('system', _xml_etree_cElementTree.tostring(memories_xml, encoding='unicode'))
+            )
+
         return description
 
 
@@ -63,12 +82,12 @@ class ListMemoriesOperation(_ai_chatbots.ChatbotOperation):
 
         return '\n'.join([name+':'+description for name, description in memories.items()])
 
+
 class ClearMemoryOperation(_ai_chatbots.ChatbotOperation):
     def __init__(self, name: str, memories: _T.Sequence[ChatbotMemoriesPreparator]) -> None:
         super().__init__(f'memory-delete-{name}', "Efface une mémoire cible", memory_name=self.Argument.Type.STRING)
         
-        self.arguments["memory_name"].is_mandatory = False
-        
+        self.arguments['memory_name'].is_mandatory = False
         self.__memories_preparators = memories
     
     def _proceed(self, specs: _ai_chatbot_data.ChatbotSpecs, discussion: _ai_discussion.ChatbotDiscussion, **values: _T.Any) -> str:

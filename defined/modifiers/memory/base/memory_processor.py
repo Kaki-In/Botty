@@ -17,6 +17,7 @@ class _remembering_response_object(_T.TypedDict):
     relevance: float
     context: dict[str, _T.Any]
     already_provided: bool
+    memory: str
 
 class _remembering_global_configuration_object(_T.TypedDict):
     load_messages_back: int
@@ -60,6 +61,8 @@ class ChatbotMemoryProcessor(_ai_chatbots.ChatbotMessageProcessor):
         pass
     
     def process_messages(self, messages: _T.Sequence[_ai_discussion.ChatbotMessage[_ai_discussion.ChatbotSender]], from_discussion: _ai_discussion.ChatbotDiscussion[_ai_discussion.ChatbotMessage[_ai_discussion.ChatbotSender]], specs: _ai_chatbot_data.ChatbotSpecs) -> None:
+        print("Processing", len(messages), "messages")
+        
         for preparator in self.__modifier.memory_preparators:
             all_rememberings = preparator.get_rememberings_for(self.__state, from_discussion, specs)
 
@@ -180,37 +183,31 @@ If you can't resolve a reference with confidence, don't record that fact.
                 )
 
             rememberings_json_schema = {
-                'type': 'object',
-                'properties': {
-                    memory_name: {
-                        'type': 'array',
-                        'items': {
+                'type': 'array',
+                'items': {
+                    'type': 'object',
+                    'required': ['fact', 'context', 'confidence', 'relevance', 'already_provided', 'memory'],
+                    'properties': {
+                        'fact': {
+                            'type': 'string',
+                            'description': 'A fact rewritten in your own words as a standalone statement — never a sentence copied from the conversation'
+                        },
+                        'context': {
                             'type': 'object',
-                            'required': ['fact', 'context', 'confidence', 'relevance', 'already_provided'],
                             'properties': {
-                                'fact': {
-                                    'type': 'string',
-                                    'description': 'A fact rewritten in your own words as a standalone statement — never a sentence copied from the conversation'
-                                },
-                                'context': {
-                                    'type': 'object',
-                                    'properties': {
-                                        'topic': {'type': 'string'},
-                                        'source': {'type': 'string'}
-                                    },
-                                    'required': ['topic', 'source']
-                                },
-                                'confidence': {'type': 'number', 'minimum': 0, 'maximum': 1},
-                                'relevance': {'type': 'number', 'minimum': 0, 'maximum': 1},
-                                'already_provided': {
-                                    'type': 'boolean'
-                                }
-                            }
+                                'topic': {'type': 'string'},
+                                'source': {'type': 'string'}
+                            },
+                            'required': ['topic', 'source']
+                        },
+                        'memory': {'type': 'string', 'enum': list(all_rememberings.keys())},
+                        'confidence': {'type': 'number', 'minimum': 0, 'maximum': 1},
+                        'relevance': {'type': 'number', 'minimum': 0, 'maximum': 1},
+                        'already_provided': {
+                            'type': 'boolean'
                         }
                     }
-                    for memory_name in memory_infos.keys()
-                },
-                'required': list(memory_infos.keys())
+                }
             }
 
             description = _interactions.ChatCompletionDescription(
@@ -236,27 +233,30 @@ If you can't resolve a reference with confidence, don't record that fact.
                     )
                 )
 
-            results: dict[str, list[dict]] = _json.loads(
+            results: list[_remembering_response_object] = _json.loads(
                 state.create_from_factory(self.__creator_factory, description, self.__directory.get_directory('remembering_resolver')).result
             )
 
-            for memory_name, facts in results.items():
+            for fact in results:
                 import termcolor
                 
-                info = memory_infos[memory_name]
+                info = memory_infos[fact['memory']]
                 configuration = info['configuration']
+                
+                fact['context']['_from_discussion'] = str(from_discussion.uuid)
+                
+                if (fact['confidence'] < configuration['min_confidence']
+                        or fact['relevance'] < configuration['min_relevance']) or fact['already_provided']:
+                    termcolor.cprint(fact['memory'] + " " + str(fact), color=(255, 0, 0))
+                    continue
 
-                for remembering_description in facts:
-                    if (remembering_description['confidence'] < configuration['min_confidence']
-                            or remembering_description['relevance'] < configuration['min_relevance']) or remembering_description['already_provided']:
-                        termcolor.cprint(memory_name + " " + str(remembering_description), color=(255, 0, 0))
-                        continue
-
-                    termcolor.cprint(memory_name + " " + str(remembering_description), color=(0, 255, 0))
-                    info['memory'].save_remembering(
-                        info['memory'].Remembering(
-                            remembering_description['fact'],
-                            remembering_description['context'],
-                            _datetime.datetime.now()
-                        )
+                termcolor.cprint(fact['memory'] + " " + str(fact), color=(0, 255, 0))
+                
+                info['memory'].save_remembering(
+                    info['memory'].Remembering(
+                        fact['fact'],
+                        fact['context'],
+                        _datetime.datetime.now()
                     )
+                )
+

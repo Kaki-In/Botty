@@ -210,14 +210,15 @@ class ChatCompletionDescription():
         return ChatCompletionDescription(list(messages) + list(self.__messages), self.__json_schema, self.__tools, self.__discussion_uuid, self.__tools_advancement_follower, self.__discussion_editor)
     
     def adding_message_just_after_system_prompt(self, *messages: ChatCompletionMessage) -> 'ChatCompletionDescription':
-        first_messages = []
+        first_messages: list[ChatCompletionMessage] = []
         last_messages = list(self.messages)
         
         while last_messages:
             message = last_messages[0]
             
             if isinstance(message, ChatCompletionMessage) and message.role == 'system':
-                first_messages.append(last_messages.pop(0))
+                first_messages.append(message)
+                last_messages.pop(0)
             else:
                 break
         

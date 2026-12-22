@@ -219,7 +219,7 @@ class OllamaChatCompletor(_interactions.Creator[_interactions.ChatCompletionDesc
                         
                         result = tool.callable(state_callback, **tool_call.function.arguments)
                     except Exception as exc:
-                        result = 'An error occured: ' + type(exc).__name__ + ": " + str(exc)
+                        result = 'An error occured: ' + type(exc).__name__ + ": " + str(exc), "Une erreur s'est produite"
                         
                     tool_result = _interactions.ChatCompletionTool.ChatCompletionToolResult(
                         _datetime.datetime.now(_datetime.UTC), 
