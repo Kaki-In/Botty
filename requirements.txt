@@ -51,8 +51,6 @@ requests==2.34.2
 scikit-image==0.26.0
 scikit-learn==1.8.0
 scipy==1.17.1
-selinux @ file:///builddir/build/BUILD/libselinux-3.9-build/libselinux-3.9/src
-sepolicy @ file:///builddir/build/BUILD/policycoreutils-3.9-build/selinux-3.9/python/sepolicy
 setools==4.6.0
 simsimd==6.5.16
 six==1.17.0
